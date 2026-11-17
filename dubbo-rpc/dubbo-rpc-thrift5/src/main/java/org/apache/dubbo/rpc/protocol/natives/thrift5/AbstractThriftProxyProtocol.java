@@ -97,6 +97,7 @@ public abstract class AbstractThriftProxyProtocol extends AbstractProxyProtocol 
     }
 
     protected ExecutorService getOrCreateCallbackExecutor(URL url) {
+
         return TtlExecutors.getTtlExecutorService(ExecutorRepository.getInstance(url.getOrDefaultApplicationModel())
                 .createExecutorIfAbsent(url));
     }

@@ -45,7 +45,8 @@
     <!-- Pinned here (not via the BOM curator_version/zookeeper_version, which stay at 5.9.0/3.7.2 for
          the curator5 modules) so this module builds and ships against the ZK 3.4.x-compatible stack. -->
     <curator2.version>2.12.0</curator2.version>
-    <zookeeper34.version>3.4.5</zookeeper34.version>
+    <!-- 3.4.5-mdh1.2.11 回移植了 ZK 3.5 的 resolveAndShuffle，修复 createUnresolved 在 JDK 16+ 上的 UnresolvedAddressException -->
+    <zookeeper34.version>3.4.5-mdh1.2.11</zookeeper34.version>
   </properties>
   <dependencies>
     <dependency>
