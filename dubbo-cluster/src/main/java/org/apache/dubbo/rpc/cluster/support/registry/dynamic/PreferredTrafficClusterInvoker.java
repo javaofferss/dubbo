@@ -55,10 +55,7 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
     private static final int TOTAL = 100;
 
     /**
-     * Suffix appended to the colon-separated service key to form the dynamic-configuration
-     * key, mirroring Dubbo's governance-rule convention ({@code .condition-router},
-     * {@code .tag-router}, ...). The resulting ZK path is
-     * {@code /dubbo/config/dubbo/<serviceKey>.cluster-traffic}.
+     * 标识配置的后缀. 只有这个后缀才可以使用机房限流.
      */
     public static final String CLUSTER_TRAFFIC_SUFFIX = ".cluster-traffic";
 

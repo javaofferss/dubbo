@@ -31,40 +31,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Default {@link RoomWeightProvider} that reads per-interface room weights from the
- * application's {@link DynamicConfiguration} (Apollo / Nacos / Zookeeper / etc. —
- * whichever config-center Dubbo is wired to) and refreshes each interface's cache on
- * config change, so ratio adjustments take effect <b>without restart</b>.
  *
- * <h3>Config layout (per interface)</h3>
- * <ul>
- *   <li>key: {@code <colonSeparatedServiceKey>.cluster-traffic}, e.g.
- *       {@code com.foo.BarService::.cluster-traffic} (empty version/group). This matches
- *       Dubbo's governance-rule key convention ({@code .condition-router},
- *       {@code .tag-router}, ...) so the config lives alongside other per-service rules
- *       under {@code /dubbo/config/dubbo/} and is addressable by dubbo-admin.</li>
- *   <li>group: {@value #WEIGHT_CONFIG_GROUP} ({@code dubbo}) — the DynamicConfiguration default group</li>
- *   <li>content: comma- and/or newline-separated entries, each one of:
- *     <ul>
- *       <li>{@code registryId:weight} — interface-level default (all methods)</li>
- *       <li>{@code methodName.registryId:weight} — method-level override</li>
- *     </ul>
- *     e.g. {@code backup:30\nfindOrder.backup:50\ncreateOrder.backup:0}</li>
- * </ul>
  *
- * <p>ZK path resolves to {@code /<rootPath>/<group>/<key>}, i.e.
- * {@code /dubbo/config/dubbo/com.foo.BarService::.cluster-traffic} by default.
+ * 支持动态配置.
+ * key为 com.foo.BarService::.cluster-traffic  那么在zk的配置就是.
+ * zk：/dubbo/config/dubbo/com.foo.BarService::.cluster-traffic
+ * backup:30 # 整个机房的限流
+ * findOrder.backup:50 #支持方法级别的限流
+ * createOrder.backup:0
+ * 注意：这里的backup 可以看作 ak . 例子可看 {@link PreferredTrafficCluster}
  *
- * <p>Only non-preferred rooms should be listed. A weight entry whose id matches the
- * {@code preferred=true} registry is silently ignored by the invoker. Method-level entries
- * take precedence over the interface-level default; methods not listed inherit the default.
- *
- * <p>Push example: under key {@code com.foo.BarService::.cluster-traffic}, content
- * {@code backup:30} routes 30% of that interface's traffic to the {@code backup} registry;
- * the remaining 70% stays on the preferred registry. Adding
- * {@code findOrder.backup:50} raises the {@code findOrder} method's backup share to 50%
- * (preferred drops to 50% for that method only). To drain backup entirely, push
- * {@code backup:0}.
  */
 public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvider, ConfigurationListener {
 
@@ -79,6 +55,12 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
     //记录一下哪些 key 被监听了
     private final Map<String, Boolean> registered = new ConcurrentHashMap<>();
 
+    /**
+     *
+     * @param configKey  配置key:  com.foo.BarService::.cluster-traffic
+     * @param scopeModel 同时用于对 configKey 进行数据监听.
+     * @return
+     */
     @Override
     public RoomWeightConfig getRoomWeights(String configKey, ScopeModel scopeModel) {
         if (StringUtils.isEmpty(configKey) || scopeModel == null) {
@@ -141,27 +123,28 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
      *   <li>{@code registryId:weight} — interface-level default</li>
      *   <li>{@code methodName.registryId:weight} — method-level override</li>
      * </ul>
-     * Lines starting with {@code #} (after trimming) are treated as comments and skipped.
-     * Malformed entries are skipped (warned) rather than failing the whole set.
-     *
      * <p>Examples:
      * <pre>{@code
      *   backup:30
      *   findOrder.backup:50
      *   createOrder.backup:0
      * }</pre>
+     * 注意：这里的backup 可以看作 c3 或者ak 等.
      * or equivalently on one line: {@code backup:30,findOrder.backup:50,createOrder.backup:0}
      */
     static RoomWeightConfig parse(String content) {
         if (StringUtils.isEmpty(content)) {
             return RoomWeightConfig.EMPTY;
         }
-        // normalize: split on commas and/or newlines
+        // 支持换行符分隔。同时也支持逗号分隔.
         String[] entries = content.split("[,\\r\\n]+");
+        //接口级别的权重
         Map<String, Integer> interfaceWeights = new LinkedHashMap<>();
+        //方法级别的权重
         Map<String, Map<String, Integer>> methodWeights = new LinkedHashMap<>();
         for (String raw : entries) {
             String entry = raw.trim();
+            //忽略注释行
             if (entry.isEmpty() || entry.startsWith("#")) {
                 continue;
             }
@@ -202,7 +185,7 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
                 interfaceWeights.put(left, weight);
             }
         }
-        // freeze
+        // 设置为只读
         Map<String, Map<String, Integer>> frozenMethods = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, Integer>> e : methodWeights.entrySet()) {
             frozenMethods.put(e.getKey(), Collections.unmodifiableMap(e.getValue()));
