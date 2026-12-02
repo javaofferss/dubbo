@@ -350,17 +350,25 @@ public interface CommonConstants {
     String TAG_KEY = "dubbo.tag";
 
     /**
-     * Backup tag of a provider, comma-separated multiple values allowed.
-     * Used by {@code TagStateRouter} as a fallback when no provider's
-     * {@link #TAG_KEY} matches the requested tag.
-     * If no valid invoker is found in dubbo.tag, it will unconditionally search in dubbo.backup.tag.
+     * Suffix that marks a backup tag value within {@link #TAG_KEY}.
+     * <p>
+     * A provider declares its tags in {@code dubbo.tag} as a comma-separated list. A value
+     * suffixed with this marker is a backup tag; the base name (the value without the suffix)
+     * is the tag it serves as a backup. For example {@code dubbo.tag=tagA,tagB-backup} means
+     * {@code tagA} is the primary tag and {@code tagB} is a backup tag.
+     * <p>
+     * {@code TagStateRouter} matches a plain request tag (e.g. {@code tagB}) first against the
+     * primary values, then — as a fallback — against {@code <tag>-backup} values.
      */
-    String BACKUP_TAG_KEY = "dubbo.backup.tag";
+    String TAG_BACKUP_SUFFIX = "-backup";
 
     /**
      * Turn on the backup tab, sort according to the dictionary, and look upwards for the nearest one.
      * TIP : This flag has lower priority than the "force use" flag. If the "force use" flag is set, this flag will not take effect.
      * This function is similar to dubbo.force.tag. It's used for recent searches.
+     * <p>
+     * The ceiling lookup now operates on the {@code -backup}-suffixed values declared in
+     * {@link #TAG_KEY} (see {@link #TAG_BACKUP_SUFFIX}).
      */
     String BACKUP_TAG_RECENT_ROUTER = "dubbo.recent.backup.tag";
 

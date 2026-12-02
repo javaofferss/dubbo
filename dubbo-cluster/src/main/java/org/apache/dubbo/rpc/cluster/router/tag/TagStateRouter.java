@@ -45,8 +45,9 @@ import java.util.function.Predicate;
 
 import static org.apache.dubbo.common.constants.CommonConstants.ANYHOST_VALUE;
 import static org.apache.dubbo.common.constants.CommonConstants.ANY_VALUE;
-import static org.apache.dubbo.common.constants.CommonConstants.BACKUP_TAG_KEY;
 import static org.apache.dubbo.common.constants.CommonConstants.BACKUP_TAG_RECENT_ROUTER;
+import static org.apache.dubbo.common.constants.CommonConstants.COMMA_SPLIT_PATTERN;
+import static org.apache.dubbo.common.constants.CommonConstants.TAG_BACKUP_SUFFIX;
 import static org.apache.dubbo.common.constants.CommonConstants.TAG_KEY;
 import static org.apache.dubbo.common.constants.LoggerCodeConstants.CLUSTER_TAG_ROUTE_EMPTY;
 import static org.apache.dubbo.common.constants.LoggerCodeConstants.CLUSTER_TAG_ROUTE_INVALID;
@@ -151,7 +152,7 @@ public class TagStateRouter<T> extends AbstractStateRouter<T> implements Configu
                 // dynamic tag group doesn't have any item about the requested app OR it's null after filtered by
                 // dynamic tag group but force=false. check static tag
                 result = filterInvoker(
-                        invokers, invoker -> tag.equals(invoker.getUrl().getParameter(TAG_KEY)));
+                        invokers, invoker -> containsPrimaryTag(invoker.getUrl().getParameter(TAG_KEY), tag));
             }
             // If there's no tagged providers that can match the current tagged request. force.tag is set by default
             // to false, which means it will invoke any providers without a tag unless it's explicitly disallowed.
@@ -220,26 +221,30 @@ public class TagStateRouter<T> extends AbstractStateRouter<T> implements Configu
                 : invocation.getAttachment(TAG_KEY);
         // Tag request
         if (!StringUtils.isEmpty(tag)) {
-            // Start by looking at the dubbo.tags. Start by looking at the dubbo tag.
+            // 1. Primary tag match: a provider whose dubbo.tag declares the requested tag
+            //    as a primary value (a value without the -backup suffix).
             result = filterInvoker(
                     invokers,
-                    invoker ->
-                            ANY_VALUE.equals(tag) || tag.equals(invoker.getUrl().getParameter(TAG_KEY)));
-            // If it is empty, then use the backup tag
+                    invoker -> ANY_VALUE.equals(tag)
+                            || containsPrimaryTag(invoker.getUrl().getParameter(TAG_KEY), tag));
+            // 2. Backup tag match: a provider whose dubbo.tag declares the requested tag as a
+            //    backup value (a "<tag>-backup" value). The -backup suffix is only a marker and
+            //    never participates in equality — the requested tag is compared against the
+            //    backup value with the suffix stripped (see TAG_BACKUP_SUFFIX).
             if (CollectionUtils.isEmpty(result)) {
                 result = filterInvoker(
-                        invokers,
-                        invoker -> StringUtils.isContains(invoker.getUrl().getParameter(BACKUP_TAG_KEY), tag));
+                        invokers, invoker -> containsBackupTag(invoker.getUrl().getParameter(TAG_KEY), tag));
             }
             // Obtain the forceUseTag identifier.
             boolean forceUseTag = isForceUseTag(invocation);
-            // If forced labeling is not enabled, and the nearest route is set to the backup label,
-            // This function is similar to dubbo.force.tag. It's used for recent searches.
+            // 3. If forced labeling is not enabled, and the nearest route is set to the backup label,
+            //    sort the backup tags by dictionary order and look upwards for the nearest one.
+            //    This function is similar to dubbo.force.tag. It's used for recent searches.
             if (CollectionUtils.isEmpty(result) && isRecentUseBackupTag(invocation) && !forceUseTag) {
                 result = filterRecentBackupTag(invokers, tag);
             }
 
-            // Not mandatory, chosen randomly
+            // 4. Not mandatory, chosen randomly
             if (CollectionUtils.isEmpty(result) && !forceUseTag) {
                 result = filterInvoker(
                         invokers,
@@ -252,21 +257,62 @@ public class TagStateRouter<T> extends AbstractStateRouter<T> implements Configu
         return result;
     }
 
+    /**
+     * Tells whether the comma-separated {@code dubbo.tag} value declares {@code tag} as a
+     * <em>primary</em> tag, i.e. one of its values equals {@code tag} and is not marked backup.
+     * The {@code -backup} suffix is a marker only and is never compared in equality.
+     */
+    private static boolean containsPrimaryTag(String tagParam, String tag) {
+        if (StringUtils.isEmpty(tag) || StringUtils.isBlank(tagParam)) {
+            return false;
+        }
+        for (String value : COMMA_SPLIT_PATTERN.split(tagParam)) {
+            if (!value.endsWith(TAG_BACKUP_SUFFIX) && tag.equals(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether the comma-separated {@code dubbo.tag} value declares {@code tag} as a
+     * <em>backup</em> tag, i.e. one of its {@code "<tag>-backup"} values. The {@code -backup}
+     * suffix is stripped before comparison, so it never participates in equality.
+     */
+    private static boolean containsBackupTag(String tagParam, String tag) {
+        if (StringUtils.isEmpty(tag) || StringUtils.isBlank(tagParam)) {
+            return false;
+        }
+        for (String value : COMMA_SPLIT_PATTERN.split(tagParam)) {
+            if (!value.endsWith(TAG_BACKUP_SUFFIX)) {
+                continue;
+            }
+            String base = value.substring(0, value.length() - TAG_BACKUP_SUFFIX.length());
+            if (tag.equals(base)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static <T> BitList<Invoker<T>> filterRecentBackupTag(BitList<Invoker<T>> invokers, String tag) {
         BitList<Invoker<T>> result = null;
         TreeMap<String, ArrayList<Invoker<T>>> sort = new TreeMap<>();
         invokers.forEach(invoker -> {
-            String backupTags = invoker.getUrl().getParameter(BACKUP_TAG_KEY);
-            if (StringUtils.isBlank(backupTags)) {
+            String tagParam = invoker.getUrl().getParameter(TAG_KEY);
+            if (StringUtils.isBlank(tagParam)) {
                 return;
             }
-            String[] backupTagArr = backupTags.split(",");
-            for (String backupTag : backupTagArr) {
-                if (StringUtils.isBlank(backupTag)) {
+            for (String value : COMMA_SPLIT_PATTERN.split(tagParam)) {
+                if (StringUtils.isBlank(value) || !value.endsWith(TAG_BACKUP_SUFFIX)) {
                     continue;
                 }
-                ArrayList<Invoker<T>> bitList = sort.computeIfAbsent(backupTag, k -> new ArrayList<>());
-                bitList.add(invoker);
+                // strip the backup suffix to get the tag this value serves as a backup for
+                String base = value.substring(0, value.length() - TAG_BACKUP_SUFFIX.length());
+                if (StringUtils.isBlank(base)) {
+                    continue;
+                }
+                sort.computeIfAbsent(base, k -> new ArrayList<>()).add(invoker);
             }
         });
 
