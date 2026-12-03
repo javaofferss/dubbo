@@ -16,11 +16,11 @@
  */
 package org.apache.dubbo.rpc.cluster.support.registry.dynamic;
 
-import org.junit.jupiter.api.Test;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,9 +70,8 @@ class RoomWeightConfigTest {
     @Test
     void methodEntryWithoutInterfaceDefaultStillResolves() {
         // findOrder explicitly 50, no interface-level entry for backup
-        RoomWeightConfig cfg = new RoomWeightConfig(
-                new HashMap<>(),
-                Collections.singletonMap("findOrder", map("backup", 50)));
+        RoomWeightConfig cfg =
+                new RoomWeightConfig(new HashMap<>(), Collections.singletonMap("findOrder", map("backup", 50)));
         assertEquals(50, cfg.resolveWeight("findOrder", "backup"));
         assertEquals(RoomWeightConfig.DEFAULT_SC, cfg.resolveWeight("otherMethod", "backup")); // nothing configured
     }

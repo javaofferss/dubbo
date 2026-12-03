@@ -31,8 +31,7 @@ import java.util.Map;
  */
 public final class RoomWeightConfig {
 
-    public static final RoomWeightConfig EMPTY =
-            new RoomWeightConfig(Collections.emptyMap(), Collections.emptyMap());
+    public static final RoomWeightConfig EMPTY = new RoomWeightConfig(Collections.emptyMap(), Collections.emptyMap());
 
     public static final int DEFAULT_SC = 0;
 
@@ -46,8 +45,7 @@ public final class RoomWeightConfig {
      */
     private final Map<String, Map<String, Integer>> methodWeights;
 
-    public RoomWeightConfig(
-            Map<String, Integer> interfaceWeights, Map<String, Map<String, Integer>> methodWeights) {
+    public RoomWeightConfig(Map<String, Integer> interfaceWeights, Map<String, Map<String, Integer>> methodWeights) {
         this.interfaceWeights = interfaceWeights == null ? Collections.emptyMap() : interfaceWeights;
         this.methodWeights = methodWeights == null ? Collections.emptyMap() : methodWeights;
     }

@@ -16,9 +16,9 @@
  */
 package org.apache.dubbo.rpc.cluster.support.registry.dynamic;
 
-import org.junit.jupiter.api.Test;
-
 import java.util.Map;
+
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,8 +48,8 @@ class DynamicConfigurationRoomWeightProviderTest {
 
     @Test
     void parseInterfaceAndMethodLevelNewlineSeparated() {
-        RoomWeightConfig cfg = DynamicConfigurationRoomWeightProvider.parse(
-                "backup:30\nfindOrder.backup:50\ncreateOrder.backup:0");
+        RoomWeightConfig cfg =
+                DynamicConfigurationRoomWeightProvider.parse("backup:30\nfindOrder.backup:50\ncreateOrder.backup:0");
         assertEquals(30, cfg.interfaceWeights().get("backup"));
         assertEquals(50, cfg.methodWeights().get("findOrder").get("backup"));
         assertEquals(0, cfg.methodWeights().get("createOrder").get("backup"));
@@ -57,8 +57,8 @@ class DynamicConfigurationRoomWeightProviderTest {
 
     @Test
     void parseInterfaceAndMethodLevelCommaSeparated() {
-        RoomWeightConfig cfg = DynamicConfigurationRoomWeightProvider.parse(
-                "backup:30,findOrder.backup:50,createOrder.backup:0");
+        RoomWeightConfig cfg =
+                DynamicConfigurationRoomWeightProvider.parse("backup:30,findOrder.backup:50,createOrder.backup:0");
         assertEquals(30, cfg.interfaceWeights().get("backup"));
         assertEquals(50, cfg.methodWeights().get("findOrder").get("backup"));
         assertEquals(0, cfg.methodWeights().get("createOrder").get("backup"));
@@ -81,8 +81,8 @@ class DynamicConfigurationRoomWeightProviderTest {
 
     @Test
     void parseMethodWithMultipleRegistries() {
-        RoomWeightConfig cfg = DynamicConfigurationRoomWeightProvider.parse(
-                "findOrder.backupA:50,findOrder.backupB:10");
+        RoomWeightConfig cfg =
+                DynamicConfigurationRoomWeightProvider.parse("findOrder.backupA:50,findOrder.backupB:10");
         Map<String, Integer> m = cfg.methodWeights().get("findOrder");
         assertEquals(50, m.get("backupA"));
         assertEquals(10, m.get("backupB"));

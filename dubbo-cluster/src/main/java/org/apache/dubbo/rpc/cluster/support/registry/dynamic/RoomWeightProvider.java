@@ -16,6 +16,7 @@
  */
 package org.apache.dubbo.rpc.cluster.support.registry.dynamic;
 
+import org.apache.dubbo.common.URL;
 import org.apache.dubbo.common.extension.SPI;
 import org.apache.dubbo.rpc.model.ScopeModel;
 
@@ -33,13 +34,19 @@ import org.apache.dubbo.rpc.model.ScopeModel;
  *   <li><b>Only non-preferred rooms may appear.</b> A weight for the
  *       {@code preferred=true} room is ignored by the caller — the preferred room
  *       always absorbs the remainder ({@code 100 - sum(configured)}).</li>
- *   <li>Implementations must be cheap and thread-safe: called on every invocation.</li>
+ *   <li>{@link #getRoomWeights(String)} must be cheap and thread-safe: called on every
+ *       invocation. It is a pure cache read — wiring and initial load happen once in
+ *       {@link #init(String, ScopeModel)}.</li>
  * </ul>
  *
  * <p>The {@code configKey} follows Dubbo's governance-rule convention:
  * {@code <colonSeparatedServiceKey>.cluster-traffic}, e.g.
  * {@code com.foo.BarService::.cluster-traffic} (empty version/group). It is used both as
  * the dynamic-configuration key and as the cache key.
+ *
+ * <p>用法：每个 {@code PreferredTrafficClusterInvoker} 实例在构造时调用一次
+ * {@link #init(String, ScopeModel)} 注册监听并同步预加载初始配置；之后每次调用走
+ * {@link #getRoomWeights(String)} 纯读 cache。
  *
  * 主要用于动态感知机房的流量配置信息.
  *
@@ -49,11 +56,18 @@ import org.apache.dubbo.rpc.model.ScopeModel;
 public interface RoomWeightProvider {
 
     /**
-     * @param configKey  the dynamic-configuration key for this interface's room weights,
-     *                   e.g. {@code com.foo.BarService::.cluster-traffic}.
-     * @param scopeModel scope used to locate the application's dynamic configuration;
-     *                   同时用于对 configKey 进行数据监听.
+     * 初始化配置信息, 监听配置信息更改.
+     *
+     * @param serviceKey  配置key:  com.foo.BarService:: {@link URL#getColonSeparatedKey()}.
+     *                    此key会被处理为 configKey = serviceKey.cluster-traffic. 通过configKey查询配置信息
+     * @param scopeModel 用于定位动态配置并注册监听.
+     */
+    void init(String serviceKey, ScopeModel scopeModel);
+
+    /**
+     * 获取权重信息
+     * @param serviceKey {@link URL#getColonSeparatedKey()}.
      * @return RoomWeightConfig
      */
-    RoomWeightConfig getRoomWeights(String configKey, ScopeModel scopeModel);
+    RoomWeightConfig getRoomWeights(String serviceKey);
 }

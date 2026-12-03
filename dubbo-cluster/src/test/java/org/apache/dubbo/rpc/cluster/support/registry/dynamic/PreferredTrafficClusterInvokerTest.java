@@ -24,13 +24,14 @@ import org.apache.dubbo.rpc.RpcException;
 import org.apache.dubbo.rpc.cluster.ClusterInvoker;
 import org.apache.dubbo.rpc.cluster.Directory;
 import org.apache.dubbo.rpc.cluster.LoadBalance;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.apache.dubbo.common.constants.CommonConstants.INTERFACE_KEY;
 import static org.apache.dubbo.common.constants.CommonConstants.PREFERRED_KEY;
@@ -50,10 +51,8 @@ class PreferredTrafficClusterInvokerTest {
     private URL primaryRegUrl = URL.valueOf("registry://primary")
             .addParameter(PREFERRED_KEY, true)
             .addParameter(REGISTRY_CLUSTER_KEY, "primary");
-    private URL backupRegUrl = URL.valueOf("registry://backup")
-            .addParameter(REGISTRY_CLUSTER_KEY, "backup");
-    private URL consumerUrl = URL.valueOf("test://test")
-            .addParameter(INTERFACE_KEY, "com.foo.BarService");
+    private URL backupRegUrl = URL.valueOf("registry://backup").addParameter(REGISTRY_CLUSTER_KEY, "backup");
+    private URL consumerUrl = URL.valueOf("test://test").addParameter(INTERFACE_KEY, "com.foo.BarService");
 
     private ClusterInvoker primary = mock(ClusterInvoker.class);
     private ClusterInvoker backup = mock(ClusterInvoker.class);
@@ -71,7 +70,18 @@ class PreferredTrafficClusterInvokerTest {
     }
 
     private PreferredTrafficClusterInvoker newInvoker(RoomWeightConfig config) {
-        RoomWeightProvider provider = (configKey, scopeModel) -> config;
+        // 测试专用 stub：init 无需动态配置，getRoomWeights 直接返回固定配置。
+        RoomWeightProvider provider = new RoomWeightProvider() {
+            @Override
+            public void init(String configKey, org.apache.dubbo.rpc.model.ScopeModel scopeModel) {
+                // no-op
+            }
+
+            @Override
+            public RoomWeightConfig getRoomWeights(String configKey) {
+                return config;
+            }
+        };
         return new PreferredTrafficClusterInvoker(directory, provider);
     }
 
@@ -103,8 +113,7 @@ class PreferredTrafficClusterInvokerTest {
     @Test
     void interfaceLevelSplitsByRatio() {
         // backup:30 → ~30% backup, ~70% primary
-        RoomWeightConfig cfg = new RoomWeightConfig(
-                Collections.singletonMap("backup", 30), Collections.emptyMap());
+        RoomWeightConfig cfg = new RoomWeightConfig(Collections.singletonMap("backup", 30), Collections.emptyMap());
         double ratio = backupHits(cfg, "anyMethod", 20000) / 20000.0;
         assertTrue(ratio > 0.27 && ratio < 0.33, "backup ratio out of tolerance: " + ratio);
     }
@@ -119,13 +128,12 @@ class PreferredTrafficClusterInvokerTest {
         RoomWeightConfig cfg = new RoomWeightConfig(iface, methods);
 
         double findOrderRatio = backupHits(cfg, "findOrder", 20000) / 20000.0;
-        assertTrue(findOrderRatio > 0.47 && findOrderRatio < 0.53,
-                "findOrder ratio out of tolerance: " + findOrderRatio);
+        assertTrue(
+                findOrderRatio > 0.47 && findOrderRatio < 0.53, "findOrder ratio out of tolerance: " + findOrderRatio);
 
         // unlisted method still uses interface default ~30%
         double otherRatio = backupHits(cfg, "otherMethod", 20000) / 20000.0;
-        assertTrue(otherRatio > 0.27 && otherRatio < 0.33,
-                "otherMethod ratio out of tolerance: " + otherRatio);
+        assertTrue(otherRatio > 0.27 && otherRatio < 0.33, "otherMethod ratio out of tolerance: " + otherRatio);
     }
 
     @Test
@@ -133,8 +141,7 @@ class PreferredTrafficClusterInvokerTest {
         // createOrder.backup:0 → 0% backup (100% preferred) for that method
         Map<String, Map<String, Integer>> methods = new HashMap<>();
         methods.put("createOrder", Collections.singletonMap("backup", 0));
-        RoomWeightConfig cfg = new RoomWeightConfig(
-                Collections.singletonMap("backup", 30), methods);
+        RoomWeightConfig cfg = new RoomWeightConfig(Collections.singletonMap("backup", 30), methods);
         int hits = backupHits(cfg, "createOrder", 5000);
         assertEquals(0, hits);
     }
@@ -142,8 +149,7 @@ class PreferredTrafficClusterInvokerTest {
     @Test
     void sumAtOrOver100ClampsPreferredToZero() {
         // backup:100 → preferred 0, all backup
-        RoomWeightConfig cfg = new RoomWeightConfig(
-                Collections.singletonMap("backup", 100), Collections.emptyMap());
+        RoomWeightConfig cfg = new RoomWeightConfig(Collections.singletonMap("backup", 100), Collections.emptyMap());
         int hits = backupHits(cfg, "anyMethod", 5000);
         assertEquals(5000, hits);
     }
@@ -158,11 +164,11 @@ class PreferredTrafficClusterInvokerTest {
 
         ClusterInvoker backupA = mock(ClusterInvoker.class);
         ClusterInvoker backupB = mock(ClusterInvoker.class);
-        given(backupA.getRegistryUrl()).willReturn(
-                URL.valueOf("registry://a").addParameter(REGISTRY_CLUSTER_KEY, "backupA"));
+        given(backupA.getRegistryUrl())
+                .willReturn(URL.valueOf("registry://a").addParameter(REGISTRY_CLUSTER_KEY, "backupA"));
         given(backupA.invoke(invocation)).willReturn(new AppResponse("backupA"));
-        given(backupB.getRegistryUrl()).willReturn(
-                URL.valueOf("registry://b").addParameter(REGISTRY_CLUSTER_KEY, "backupB"));
+        given(backupB.getRegistryUrl())
+                .willReturn(URL.valueOf("registry://b").addParameter(REGISTRY_CLUSTER_KEY, "backupB"));
         given(backupB.invoke(invocation)).willReturn(new AppResponse("backupB"));
         given(invocation.getMethodName()).willReturn("anyMethod");
         List<Invoker> invokers = java.util.Arrays.asList(primary, backupA, backupB);
@@ -200,11 +206,11 @@ class PreferredTrafficClusterInvokerTest {
 
         ClusterInvoker backupA = mock(ClusterInvoker.class);
         ClusterInvoker backupB = mock(ClusterInvoker.class);
-        given(backupA.getRegistryUrl()).willReturn(
-                URL.valueOf("registry://a").addParameter(REGISTRY_CLUSTER_KEY, "backupA"));
+        given(backupA.getRegistryUrl())
+                .willReturn(URL.valueOf("registry://a").addParameter(REGISTRY_CLUSTER_KEY, "backupA"));
         given(backupA.invoke(invocation)).willReturn(new AppResponse("backupA"));
-        given(backupB.getRegistryUrl()).willReturn(
-                URL.valueOf("registry://b").addParameter(REGISTRY_CLUSTER_KEY, "backupB"));
+        given(backupB.getRegistryUrl())
+                .willReturn(URL.valueOf("registry://b").addParameter(REGISTRY_CLUSTER_KEY, "backupB"));
         given(backupB.invoke(invocation)).willReturn(new AppResponse("backupB"));
         given(invocation.getMethodName()).willReturn("anyMethod");
         PreferredTrafficClusterInvoker invoker = newInvoker(cfg);
@@ -240,15 +246,14 @@ class PreferredTrafficClusterInvokerTest {
         PreferredTrafficClusterInvoker invoker = newInvoker(RoomWeightConfig.EMPTY);
         given(invocation.getMethodName()).willReturn("anyMethod");
         List<Invoker> noPreferred = java.util.Arrays.asList(backup); // only backup, no preferred
-        assertThrows(RpcException.class,
-                () -> invoker.doInvoke(invocation, noPreferred, (LoadBalance) null));
+        assertThrows(RpcException.class, () -> invoker.doInvoke(invocation, noPreferred, (LoadBalance) null));
     }
 
     @Test
     void emptyInvokersThrows() {
         given(invocation.getMethodName()).willReturn("anyMethod");
         PreferredTrafficClusterInvoker invoker = newInvoker(RoomWeightConfig.EMPTY);
-        assertThrows(RpcException.class,
-                () -> invoker.doInvoke(invocation, Collections.emptyList(), (LoadBalance) null));
+        assertThrows(
+                RpcException.class, () -> invoker.doInvoke(invocation, Collections.emptyList(), (LoadBalance) null));
     }
 }

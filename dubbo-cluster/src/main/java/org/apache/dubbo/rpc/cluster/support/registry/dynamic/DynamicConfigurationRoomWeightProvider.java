@@ -44,63 +44,56 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvider, ConfigurationListener {
 
-    public static final String WEIGHT_CONFIG_GROUP = DynamicConfiguration.DEFAULT_GROUP;
-
     private static final Logger logger = LoggerFactory.getLogger(DynamicConfigurationRoomWeightProvider.class);
 
-    //key: xxx.xxIface::.cluster-traffic
-    //value: 机房的流量配置信息.
-    private final Map<String, RoomWeightConfig> cache = new ConcurrentHashMap<>();
-
-    //记录一下哪些 key 被监听了
-    private final Map<String, Boolean> registered = new ConcurrentHashMap<>();
+    public static final String WEIGHT_CONFIG_GROUP = DynamicConfiguration.DEFAULT_GROUP;
 
     /**
-     *
-     * @param configKey  配置key:  com.foo.BarService::.cluster-traffic
-     * @param scopeModel 同时用于对 configKey 进行数据监听.
-     * @return
+     * 标识配置的后缀. 只有这个后缀才可以使用机房限流.
      */
-    @Override
-    public RoomWeightConfig getRoomWeights(String configKey, ScopeModel scopeModel) {
-        if (StringUtils.isEmpty(configKey) || scopeModel == null) {
-            return RoomWeightConfig.EMPTY;
-        }
-        //开始进行监听key. 如果没有监听则进行监听。监听过了则不会重复监听.
-        ensureListener(configKey, scopeModel);
-        //从缓冲中获取机房的流量配置信息.
-        RoomWeightConfig cached = cache.get(configKey);
-        return cached == null ? RoomWeightConfig.EMPTY : cached;
-    }
+    public static final String CLUSTER_TRAFFIC_SUFFIX = ".cluster-traffic";
 
-    private void ensureListener(String configKey, ScopeModel scopeModel) {
-        //如果已经存在了则不需要再次监听.
-        if (registered.putIfAbsent(configKey, Boolean.TRUE) != null) {
+    // key: xxx.xxIface::
+    // value: 机房的流量配置信息.
+    private final Map<String, RoomWeightConfig> cache = new ConcurrentHashMap<>();
+
+    @Override
+    public void init(String serviceKey, ScopeModel scopeModel) {
+        if (StringUtils.isEmpty(serviceKey) || scopeModel == null) {
             return;
         }
-        //获取当前服务的环境信息.
+        String configKey = serviceKey + CLUSTER_TRAFFIC_SUFFIX;
         Environment env = scopeModel.modelEnvironment();
-        if (env == null) {
-            registered.remove(configKey);
-            return;
-        }
-        DynamicConfiguration dynamicConfiguration = env.getDynamicConfiguration().orElse(null);
+        DynamicConfiguration dynamicConfiguration =
+                env == null ? null : env.getDynamicConfiguration().orElse(null);
         if (dynamicConfiguration == null) {
-            // No config center configured: weights stay empty, 100% preferred. Re-attempt
-            // wiring only on a fresh key (common case: config center set at startup).
-            registered.remove(configKey);
+            // No config center configured: weights stay empty, 100% preferred.
+            logger.warn("No config center configured: weights stay empty, 100% preferred");
             return;
         }
         try {
+            // 同步读初始值。
             String content = dynamicConfiguration.getConfig(configKey, WEIGHT_CONFIG_GROUP, 0L);
-            cache.put(configKey, parse(content));
+            // 缓存只为读.
+            cache.put(serviceKey, parse(content));
+            // 监听配置变化.
             dynamicConfiguration.addListener(configKey, WEIGHT_CONFIG_GROUP, this);
         } catch (Exception e) {
-            logger.warn(
-                    "Failed to read room weights for key " + configKey
-                            + " from dynamic configuration: " + e.getMessage());
-            registered.remove(configKey);
+            logger.warn("Failed to init room weights for key " + configKey + " from dynamic configuration: "
+                    + e.getMessage());
         }
+    }
+
+    /**
+     * 纯读 cache，每次 invoke 调用。
+     */
+    @Override
+    public RoomWeightConfig getRoomWeights(String serviceKey) {
+        if (StringUtils.isEmpty(serviceKey)) {
+            return RoomWeightConfig.EMPTY;
+        }
+        RoomWeightConfig cached = cache.get(serviceKey);
+        return cached == null ? RoomWeightConfig.EMPTY : cached;
     }
 
     @Override
@@ -109,7 +102,11 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
             return;
         }
         RoomWeightConfig parsed = parse(event.getContent());
-        cache.put(event.getKey(), parsed);
+        int i = event.getKey().indexOf(CLUSTER_TRAFFIC_SUFFIX);
+        if(i<0) {
+            return;
+        }
+        cache.put(event.getKey().substring(0, i), parsed);
         if (logger.isInfoEnabled()) {
             logger.info("Room weights refreshed for " + event.getKey() + ": " + parsed);
         }
@@ -125,11 +122,10 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
      * </ul>
      * <p>Examples:
      * <pre>{@code
-     *   backup:30
-     *   findOrder.backup:50
-     *   createOrder.backup:0
+     *   c3:30
+     *   findOrder.c3:50
+     *   createOrder.c3:0
      * }</pre>
-     * 注意：这里的backup 可以看作 c3 或者ak 等.
      * or equivalently on one line: {@code backup:30,findOrder.backup:50,createOrder.backup:0}
      */
     static RoomWeightConfig parse(String content) {
@@ -138,13 +134,13 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
         }
         // 支持换行符分隔。同时也支持逗号分隔.
         String[] entries = content.split("[,\\r\\n]+");
-        //接口级别的权重
+        // 接口级别的权重
         Map<String, Integer> interfaceWeights = new LinkedHashMap<>();
-        //方法级别的权重
+        // 方法级别的权重
         Map<String, Map<String, Integer>> methodWeights = new LinkedHashMap<>();
         for (String raw : entries) {
             String entry = raw.trim();
-            //忽略注释行
+            // 忽略注释行
             if (entry.isEmpty() || entry.startsWith("#")) {
                 continue;
             }
@@ -191,7 +187,6 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
             frozenMethods.put(e.getKey(), Collections.unmodifiableMap(e.getValue()));
         }
         return new RoomWeightConfig(
-                Collections.unmodifiableMap(interfaceWeights),
-                Collections.unmodifiableMap(frozenMethods));
+                Collections.unmodifiableMap(interfaceWeights), Collections.unmodifiableMap(frozenMethods));
     }
 }
