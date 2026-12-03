@@ -64,7 +64,12 @@ public class Curator5ZookeeperClient
 
     private static final Charset CHARSET = StandardCharsets.UTF_8;
     private final CuratorFramework client;
-    private static Map<String, NodeCache> nodeCacheMap = new ConcurrentHashMap<>();
+    // Instance-scoped (NOT static): each ZK client must track its own NodeCaches.
+    // A static map keyed only by path made two different ZK clients registering a
+    // listener on the same path collide -- the second addListener was silently
+    // dropped (putIfAbsent returned the first client's NodeCache), so only one of
+    // the two config-center ZK peers ever received change notifications.
+    private final Map<String, NodeCache> nodeCacheMap = new ConcurrentHashMap<>();
 
     public Curator5ZookeeperClient(URL url) {
         super(url);
@@ -380,6 +385,10 @@ public class Curator5ZookeeperClient
             if (nodeCacheMap.putIfAbsent(path, nodeCache) != null) {
                 return;
             }
+            // The listener needs the NodeCache to read current data in nodeChanged().
+            // nodeCacheMap is now instance-scoped, so the static inner listener can no
+            // longer look it up by path -- hand it the reference directly.
+            nodeCacheListener.setNodeCache(nodeCache);
             if (executor == null) {
                 nodeCache.getListenable().addListener(nodeCacheListener);
             } else {
@@ -415,6 +424,10 @@ public class Curator5ZookeeperClient
 
         private String path;
 
+        // volatile: set on the caller thread in addTargetDataListener, read in
+        // nodeChanged() on the curator/executor thread.
+        private volatile NodeCache nodeCache;
+
         protected NodeCacheListenerImpl() {}
 
         public NodeCacheListenerImpl(CuratorFramework client, DataListener dataListener, String path) {
@@ -423,9 +436,13 @@ public class Curator5ZookeeperClient
             this.path = path;
         }
 
+        public void setNodeCache(NodeCache nodeCache) {
+            this.nodeCache = nodeCache;
+        }
+
         @Override
         public void nodeChanged() throws Exception {
-            ChildData childData = nodeCacheMap.get(path).getCurrentData();
+            ChildData childData = nodeCache.getCurrentData();
             String content = null;
             EventType eventType;
             if (childData == null) {
