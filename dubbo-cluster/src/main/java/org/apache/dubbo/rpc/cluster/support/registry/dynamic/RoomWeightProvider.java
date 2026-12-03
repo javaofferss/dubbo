@@ -52,7 +52,7 @@ import org.apache.dubbo.rpc.model.ScopeModel;
  *
  * @see PreferredTrafficClusterInvoker
  */
-@SPI("dynamic-configuration")
+@SPI("room-weight")
 public interface RoomWeightProvider {
 
     /**

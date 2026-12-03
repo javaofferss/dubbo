@@ -103,7 +103,7 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
         }
         RoomWeightConfig parsed = parse(event.getContent());
         int i = event.getKey().indexOf(CLUSTER_TRAFFIC_SUFFIX);
-        if(i<0) {
+        if (i < 0) {
             return;
         }
         cache.put(event.getKey().substring(0, i), parsed);

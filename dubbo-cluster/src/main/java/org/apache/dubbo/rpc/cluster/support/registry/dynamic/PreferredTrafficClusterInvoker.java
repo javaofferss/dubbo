@@ -60,8 +60,8 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
         super(directory);
         ExtensionLoader<RoomWeightProvider> loader =
                 directory.getConsumerUrl().getOrDefaultApplicationModel().getExtensionLoader(RoomWeightProvider.class);
-        if (loader.hasExtension("dynamic-configuration")) {
-            weightProvider = loader.getExtension("dynamic-configuration");
+        if (loader.hasExtension("room-weight")) {
+            weightProvider = loader.getExtension("room-weight");
             // 构造期注册监听 + 同步预加载初始配置；之后 doInvoke 只读 cache。
             String serviceKey = getUrl().getColonSeparatedKey();
             weightProvider.init(serviceKey, getUrl().getOrDefaultApplicationModel());
