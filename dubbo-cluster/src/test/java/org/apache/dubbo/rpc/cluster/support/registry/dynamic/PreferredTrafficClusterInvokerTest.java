@@ -70,7 +70,18 @@ class PreferredTrafficClusterInvokerTest {
     }
 
     private PreferredTrafficClusterInvoker newInvoker(RoomWeightConfig config) {
-        RoomWeightProvider provider = (configKey, scopeModel) -> config;
+        // test-only stub: init needs no dynamic config, getRoomWeights returns a fixed config.
+        RoomWeightProvider provider = new RoomWeightProvider() {
+            @Override
+            public void init(String configKey, org.apache.dubbo.rpc.model.ScopeModel scopeModel) {
+                // no-op
+            }
+
+            @Override
+            public RoomWeightConfig getRoomWeights(String configKey) {
+                return config;
+            }
+        };
         return new PreferredTrafficClusterInvoker(directory, provider);
     }
 

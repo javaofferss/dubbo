@@ -16,6 +16,7 @@
  */
 package org.apache.dubbo.rpc.cluster.support.registry.dynamic;
 
+import org.apache.dubbo.common.URL;
 import org.apache.dubbo.common.extension.SPI;
 import org.apache.dubbo.rpc.model.ScopeModel;
 
@@ -33,27 +34,44 @@ import org.apache.dubbo.rpc.model.ScopeModel;
  *   <li><b>Only non-preferred rooms may appear.</b> A weight for the
  *       {@code preferred=true} room is ignored by the caller — the preferred room
  *       always absorbs the remainder ({@code 100 - sum(configured)}).</li>
- *   <li>Implementations must be cheap and thread-safe: called on every invocation.</li>
+ *   <li>{@link #getRoomWeights(String)} must be cheap and thread-safe: called on every
+ *       invocation. It is a pure cache read — wiring and initial load happen once in
+ *       {@link #init(String, ScopeModel)}.</li>
  * </ul>
  *
  * <p>The {@code configKey} follows Dubbo's governance-rule convention:
  * {@code <colonSeparatedServiceKey>.cluster-traffic}, e.g.
- * {@code com.foo.BarService::.cluster-traffic} (empty version/group). It is used both as
- * the dynamic-configuration key and as the cache key.
+ * {@code com.foo.BarService::.cluster-traffic} (empty version/group). It is used as the
+ * dynamic-configuration key; the cache is keyed by the service key (the configKey with the
+ * {@code .cluster-traffic} suffix stripped).
+ *
+ * <p>Usage: each {@code PreferredTrafficClusterInvoker} instance calls
+ * {@link #init(String, ScopeModel)} once at construction to register the listener and
+ * synchronously preload the initial config; every later invocation goes through
+ * {@link #getRoomWeights(String)} as a pure cache read.
  *
  * Mainly used to dynamically pick up the room traffic configuration.
  *
  * @see PreferredTrafficClusterInvoker
  */
-@SPI("dynamic-configuration")
+@SPI("room-weight")
 public interface RoomWeightProvider {
 
     /**
-     * @param configKey  the dynamic-configuration key for this interface's room weights,
-     *                   e.g. {@code com.foo.BarService::.cluster-traffic}.
-     * @param scopeModel scope used to locate the application's dynamic configuration;
-     *                   also used to subscribe to data changes for the configKey.
+     * Initializes the configuration and subscribes to configuration changes.
+     *
+     * @param serviceKey the service key, e.g. {@code com.foo.BarService::}
+     *                   ({@link URL#getColonSeparatedKey()}). It is turned into the config key
+     *                   {@code serviceKey.cluster-traffic}, which is used to look up the configuration.
+     * @param scopeModel used to locate the dynamic configuration and register the listener.
+     */
+    void init(String serviceKey, ScopeModel scopeModel);
+
+    /**
+     * Returns the weight configuration.
+     *
+     * @param serviceKey {@link URL#getColonSeparatedKey()}.
      * @return RoomWeightConfig
      */
-    RoomWeightConfig getRoomWeights(String configKey, ScopeModel scopeModel);
+    RoomWeightConfig getRoomWeights(String serviceKey);
 }

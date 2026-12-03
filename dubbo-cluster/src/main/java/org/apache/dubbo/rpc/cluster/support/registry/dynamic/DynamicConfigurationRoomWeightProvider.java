@@ -45,63 +45,56 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvider, ConfigurationListener {
 
-    public static final String WEIGHT_CONFIG_GROUP = DynamicConfiguration.DEFAULT_GROUP;
-
     private static final Logger logger = LoggerFactory.getLogger(DynamicConfigurationRoomWeightProvider.class);
 
-    // key: xxx.xxIface::.cluster-traffic
+    public static final String WEIGHT_CONFIG_GROUP = DynamicConfiguration.DEFAULT_GROUP;
+
+    /**
+     * The configuration suffix. Only keys with this suffix are used for room traffic splitting.
+     */
+    public static final String CLUSTER_TRAFFIC_SUFFIX = ".cluster-traffic";
+
+    // key: xxx.xxIface:: (the service key)
     // value: the room traffic configuration for that key.
     private final Map<String, RoomWeightConfig> cache = new ConcurrentHashMap<>();
 
-    // tracks which keys have already been listened to
-    private final Map<String, Boolean> registered = new ConcurrentHashMap<>();
-
-    /**
-     *
-     * @param configKey  the config key, e.g. com.foo.BarService::.cluster-traffic
-     * @param scopeModel also used to subscribe to data changes for the configKey.
-     * @return
-     */
     @Override
-    public RoomWeightConfig getRoomWeights(String configKey, ScopeModel scopeModel) {
-        if (StringUtils.isEmpty(configKey) || scopeModel == null) {
-            return RoomWeightConfig.EMPTY;
-        }
-        // start listening to the key: register a listener if not already listening; never register twice.
-        ensureListener(configKey, scopeModel);
-        // read the room traffic configuration from the cache.
-        RoomWeightConfig cached = cache.get(configKey);
-        return cached == null ? RoomWeightConfig.EMPTY : cached;
-    }
-
-    private void ensureListener(String configKey, ScopeModel scopeModel) {
-        // if already registered, no need to listen again.
-        if (registered.putIfAbsent(configKey, Boolean.TRUE) != null) {
+    public void init(String serviceKey, ScopeModel scopeModel) {
+        if (StringUtils.isEmpty(serviceKey) || scopeModel == null) {
             return;
         }
-        // obtain the current service's environment.
+        String configKey = serviceKey + CLUSTER_TRAFFIC_SUFFIX;
         Environment env = scopeModel.modelEnvironment();
-        if (env == null) {
-            registered.remove(configKey);
-            return;
-        }
         DynamicConfiguration dynamicConfiguration =
-                env.getDynamicConfiguration().orElse(null);
+                env == null ? null : env.getDynamicConfiguration().orElse(null);
         if (dynamicConfiguration == null) {
-            // No config center configured: weights stay empty, 100% preferred. Re-attempt
-            // wiring only on a fresh key (common case: config center set at startup).
-            registered.remove(configKey);
+            // No config center configured: weights stay empty, 100% preferred.
+            logger.warn("No config center configured: weights stay empty, 100% preferred");
             return;
         }
         try {
+            // read the initial value synchronously.
             String content = dynamicConfiguration.getConfig(configKey, WEIGHT_CONFIG_GROUP, 0L);
-            cache.put(configKey, parse(content));
+            // the cache is read-only from now on.
+            cache.put(serviceKey, parse(content));
+            // subscribe to configuration changes.
             dynamicConfiguration.addListener(configKey, WEIGHT_CONFIG_GROUP, this);
         } catch (Exception e) {
-            logger.warn("Failed to read room weights for key " + configKey + " from dynamic configuration: "
+            logger.warn("Failed to init room weights for key " + configKey + " from dynamic configuration: "
                     + e.getMessage());
-            registered.remove(configKey);
         }
+    }
+
+    /**
+     * Pure cache read, called on every invocation.
+     */
+    @Override
+    public RoomWeightConfig getRoomWeights(String serviceKey) {
+        if (StringUtils.isEmpty(serviceKey)) {
+            return RoomWeightConfig.EMPTY;
+        }
+        RoomWeightConfig cached = cache.get(serviceKey);
+        return cached == null ? RoomWeightConfig.EMPTY : cached;
     }
 
     @Override
@@ -110,7 +103,11 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
             return;
         }
         RoomWeightConfig parsed = parse(event.getContent());
-        cache.put(event.getKey(), parsed);
+        int i = event.getKey().indexOf(CLUSTER_TRAFFIC_SUFFIX);
+        if (i < 0) {
+            return;
+        }
+        cache.put(event.getKey().substring(0, i), parsed);
         if (logger.isInfoEnabled()) {
             logger.info("Room weights refreshed for " + event.getKey() + ": " + parsed);
         }
@@ -126,11 +123,10 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
      * </ul>
      * <p>Examples:
      * <pre>{@code
-     *   backup:30
-     *   findOrder.backup:50
-     *   createOrder.backup:0
+     *   c3:30
+     *   findOrder.c3:50
+     *   createOrder.c3:0
      * }</pre>
-     * Note: "backup" here stands for a registry id such as c3 or ak.
      * or equivalently on one line: {@code backup:30,findOrder.backup:50,createOrder.backup:0}
      */
     static RoomWeightConfig parse(String content) {
@@ -186,7 +182,7 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
                 interfaceWeights.put(left, weight);
             }
         }
-        // freeze to read-only
+        // freeze as read-only
         Map<String, Map<String, Integer>> frozenMethods = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, Integer>> e : methodWeights.entrySet()) {
             frozenMethods.put(e.getKey(), Collections.unmodifiableMap(e.getValue()));

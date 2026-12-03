@@ -56,20 +56,18 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
 
     private static final int TOTAL = 100;
 
-    /**
-     * Suffix that marks a traffic-split config key. Only keys with this suffix drive room
-     * traffic splitting.
-     */
-    public static final String CLUSTER_TRAFFIC_SUFFIX = ".cluster-traffic";
-
     private RoomWeightProvider weightProvider;
 
     public PreferredTrafficClusterInvoker(Directory<T> directory) {
         super(directory);
         ExtensionLoader<RoomWeightProvider> loader =
                 directory.getConsumerUrl().getOrDefaultApplicationModel().getExtensionLoader(RoomWeightProvider.class);
-        if (loader.hasExtension("dynamic-configuration")) {
-            weightProvider = loader.getExtension("dynamic-configuration");
+        if (loader.hasExtension("room-weight")) {
+            weightProvider = loader.getExtension("room-weight");
+            // register the listener + synchronously preload the initial config at construction time;
+            // afterwards doInvoke only reads the cache.
+            String serviceKey = getUrl().getColonSeparatedKey();
+            weightProvider.init(serviceKey, getUrl().getOrDefaultApplicationModel());
         }
     }
 
@@ -92,10 +90,8 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
         }
 
         String serviceKey = getUrl().getColonSeparatedKey();
-        String configKey = serviceKey + CLUSTER_TRAFFIC_SUFFIX;
-        RoomWeightConfig weights = weightProvider == null
-                ? RoomWeightConfig.EMPTY
-                : weightProvider.getRoomWeights(configKey, getUrl().getOrDefaultApplicationModel());
+        RoomWeightConfig weights =
+                weightProvider == null ? RoomWeightConfig.EMPTY : weightProvider.getRoomWeights(serviceKey);
 
         // method level takes precedence over interface level: method-level override > interface-level default > 0
         String methodName = invocation.getMethodName();
@@ -145,13 +141,13 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
             return chosedInvoker.invoke(invocation);
         }
 
-        // consistent with the legacy rpc architecture: even if instances under a room are unavailable,
+        // consistent with the legacy RPC architecture: even if instances under a room are unavailable,
         // traffic is still routed there and the business layer receives the error.
         return preferredInvoker.invoke(invocation);
     }
 
-    // Precise weighted random is not used here, because it would require allocating a new int[] on
-    // every call, which adds young-GC pressure under high QPS.
+    // precise weighted random is not used here, because it would require a new int[] on every call,
+    // which theoretically adds young-GC pressure under high QPS.
     //    @SuppressWarnings("unchecked")
     //    private Invoker<T> weightedRandomPick(List<Invoker<T>> invokers, int[] weights) {
     //        int total = 0;
@@ -168,7 +164,7 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
     //                    return (Invoker<T>) ci;
     //                }
     //            }
-    //            // if no primary room is specified, default to the first one as the primary room
+    //            // if no primary room is specified, default to the first one as primary.
     //            return (Invoker<T>) invokers.get(0);
     //        }
     //        int cursor = ThreadLocalRandom.current().nextInt(total);
