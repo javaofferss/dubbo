@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * thrift 拦截器.
+ * 管理整个thrift 客户端声明周期.
  */
 public class ThriftInterceptor {
 
@@ -51,7 +52,7 @@ public class ThriftInterceptor {
             Object client,
             Throwable throwable) {
         if (client != null) {
-            // 再判断是否有异常。这里的逻辑就不具体写了。主要可以判断一下socket是否关闭了。如果关闭了就不应该放回了，应该直接销毁异常的客户端
+            // 再判断是否有异常。主要可以判断一下socket是否关闭了。如果关闭了就不应该放回了，应该直接销毁异常的客户端
             if (throwable != null) {
                 try {
                     Throwable cause = throwable.getCause();

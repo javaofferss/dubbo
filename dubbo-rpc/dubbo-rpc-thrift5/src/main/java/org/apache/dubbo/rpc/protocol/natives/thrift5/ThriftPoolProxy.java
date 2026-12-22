@@ -22,6 +22,7 @@ import org.apache.dubbo.rpc.protocol.natives.thrift5.ThriftGenericKeyedObjectPoo
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 
@@ -44,28 +45,49 @@ public class ThriftPoolProxy implements InvocationHandler {
      */
     EndPoint key;
 
-    AtomicInteger borrowCount = new AtomicInteger();
-
-    AtomicInteger returnCount = new AtomicInteger();
+    /**
+     * 拦截器.
+     */
+    ThriftInterceptor thriftInterceptor = new ThriftInterceptor();
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
-        Object o = pool.borrowObject(key);
+        final String name = method.getName();
+        thriftInterceptor.before(key, name, args);
         try {
-            borrowCount.incrementAndGet();
-            return method.invoke(o, args);
+            Object res = Thrift5ExecutorHolder.exec(new Callable<Object>() {
+                @Override
+                public Object call() throws Exception {
+
+                    Exception errInnerObj = null;
+                    //获取客户端
+                    Object client = thriftInterceptor.borrowClient(pool, key);
+                    try {
+                        return method.invoke(client, args);
+                    } catch (Exception ex) {
+                        errInnerObj = ex;
+                        thriftInterceptor.error(key, name, ex, args);
+                        throw new RuntimeException(ex);
+                    } finally {
+                        //回收客户端
+                        thriftInterceptor.recycleClient(pool, key, client, errInnerObj);
+                    }
+                }
+            });
+            thriftInterceptor.success(key, name, res, args);
+            return res;
         } catch (Exception e) {
             e.printStackTrace();
             throw e;
         } finally {
-            returnCount.incrementAndGet();
-            pool.returnObject(key, o);
-            log.info("borrowCount {}, returnCount {}", borrowCount.get(), returnCount.get());
+            thriftInterceptor.over(key, name);
         }
     }
 
-    public static <T> T getProxyObject(Class clazz, URL url, BiFunction<Class, URL, Object> processRefer)
-            throws Exception {
+    public static <T> T getProxyObject(
+            Class clazz,
+            URL url,
+            BiFunction<Class, URL, Object> processRefer) throws Exception {
         Class<?>[] interfaces = null;
         if (clazz.isInterface()) {
             interfaces = new Class<?>[] {clazz};
@@ -77,8 +99,7 @@ public class ThriftPoolProxy implements InvocationHandler {
         thriftPoolProxy.pool = ThriftGenericKeyedObjectPool.getInstance(processRefer, url);
         thriftPoolProxy.key = new EndPoint(clazz, url);
 
-        @SuppressWarnings("unchecked")
-        T action = (T) Proxy.newProxyInstance(clazz.getClassLoader(), interfaces, thriftPoolProxy);
+        @SuppressWarnings("unchecked") T action = (T) Proxy.newProxyInstance(clazz.getClassLoader(), interfaces, thriftPoolProxy);
         return action;
     }
 }

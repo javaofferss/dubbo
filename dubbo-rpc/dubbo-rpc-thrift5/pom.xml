@@ -31,13 +31,6 @@
       <artifactId>slf4j-api</artifactId>
     </dependency>
 
-    <!-- 生成字节吗 -->
-    <dependency>
-      <groupId>org.codehaus.janino</groupId>
-      <artifactId>janino</artifactId>
-      <version>3.1.12</version>
-    </dependency>
-
     <dependency>
       <groupId>com.alibaba</groupId>
       <artifactId>transmittable-thread-local</artifactId>

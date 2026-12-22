@@ -16,6 +16,7 @@
  */
 package org.apache.dubbo.config.spring.beans.factory.annotation;
 
+import org.apache.dubbo.rpc.RpcIface;
 import org.apache.dubbo.common.compact.Dubbo2CompactUtils;
 import org.apache.dubbo.common.logger.ErrorTypeAwareLogger;
 import org.apache.dubbo.common.logger.LoggerFactory;
@@ -39,7 +40,12 @@ import org.apache.dubbo.rpc.service.GenericService;
 
 import java.beans.PropertyDescriptor;
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Field;
 import java.lang.reflect.Member;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -49,6 +55,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.PropertyValues;
@@ -60,7 +67,9 @@ import org.springframework.beans.factory.config.BeanDefinitionHolder;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.beans.factory.support.AbstractBeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.beans.factory.support.RootBeanDefinition;
@@ -384,10 +393,22 @@ public class ReferenceAnnotationBeanPostProcessor extends AbstractAnnotationBean
                     continue;
                 }
                 Class<?> injectedType = fieldElement.field.getType();
+                //检查是否使用了RpcIface包装注入.
+                Class rpcIface = null;
+                if(injectedType == RpcIface.class){
+                    rpcIface = injectedType;
+                    //获取泛型内的真实DubboBean类型
+                    injectedType = getGenericClass(fieldElement.field);
+                }
                 AnnotationAttributes attributes = fieldElement.attributes;
+
                 String referenceBeanName = registerReferenceBean(
                         fieldElement.getPropertyName(), injectedType, attributes, fieldElement.field);
-
+                //支持包装RpcIface注入.
+                if(rpcIface !=null) {
+                    String rpcIfaceName = getRpcIfaceNameAndRegisterBean(rpcIface, referenceBeanName, injectedType);
+                    referenceBeanName = rpcIfaceName;
+                }
                 // associate fieldElement and reference bean
                 fieldElement.injectedObject = referenceBeanName;
                 injectedFieldReferenceBeanCache.put(fieldElement, referenceBeanName);
@@ -398,9 +419,23 @@ public class ReferenceAnnotationBeanPostProcessor extends AbstractAnnotationBean
                     continue;
                 }
                 Class<?> injectedType = methodElement.getInjectedType();
+                //检查是否使用了RpcIface包装注入.
+                Class rpcIface = null;
+                if(injectedType == RpcIface.class){
+                    rpcIface = injectedType;
+                    //获取泛型内的真实DubboBean类型
+                    injectedType = getGenericClass(methodElement.method);
+                }
+
                 AnnotationAttributes attributes = methodElement.attributes;
                 String referenceBeanName = registerReferenceBean(
                         methodElement.getPropertyName(), injectedType, attributes, methodElement.method);
+
+                //支持包装RpcIface注入.
+                if(rpcIface !=null) {
+                    String rpcIfaceName = getRpcIfaceNameAndRegisterBean(rpcIface, referenceBeanName, injectedType);
+                    referenceBeanName = rpcIfaceName;
+                }
 
                 // associate methodElement and reference bean
                 methodElement.injectedObject = referenceBeanName;
@@ -409,6 +444,45 @@ public class ReferenceAnnotationBeanPostProcessor extends AbstractAnnotationBean
         } catch (ClassNotFoundException e) {
             throw new BeanCreationException("prepare reference annotation failed", e);
         }
+    }
+
+    private @NonNull String getRpcIfaceNameAndRegisterBean(Class rpcIface, String referenceBeanName, Class<?> injectedType) {
+        BeanDefinitionBuilder beanDefinitionBuilder = BeanDefinitionBuilder.genericBeanDefinition(rpcIface);
+        beanDefinitionBuilder.addConstructorArgReference(referenceBeanName);
+        beanDefinitionBuilder.addConstructorArgValue(injectedType);
+        AbstractBeanDefinition rpcIfaceBeanDefinition = beanDefinitionBuilder.getBeanDefinition();
+        String rpcIfaceName = referenceBeanName +"_RPC_IFACE";
+        if(!beanDefinitionRegistry.containsBeanDefinition(rpcIfaceName)){
+            beanDefinitionRegistry.registerBeanDefinition(rpcIfaceName, rpcIfaceBeanDefinition);
+        }
+        return rpcIfaceName;
+    }
+
+    public static Class getGenericClass(Field fd)  {
+        try {
+            ParameterizedType genericType = (ParameterizedType) fd.getGenericType();
+            //必然有值，否则可以直接抛出异常
+            Type listActualTypeArguments = genericType.getActualTypeArguments()[0];
+            return Class.forName(listActualTypeArguments.getTypeName());
+        } catch (Exception e) {
+            throw new RuntimeException( fd.getGenericType().getTypeName() + " Check if generic types are set.");
+        }
+    }
+
+    //获取方法参数上的泛型.
+    public static Class getGenericClass(Method setNames) {
+        try {
+            Parameter[] parameters = setNames.getParameters();
+            //必然有值，否则可以直接抛出异常
+            Type type = parameters[0].getParameterizedType();
+            ParameterizedType parameterizedType = (ParameterizedType)type;
+            //必然有值，否则可以直接抛出异常
+            Type actualTypeArguments = parameterizedType.getActualTypeArguments()[0];
+            return Class.forName(actualTypeArguments.getTypeName());
+        }catch (Exception e){
+            throw new RuntimeException("Please fill in the generic type for " + setNames.getName());
+        }
+
     }
 
     public String registerReferenceBean(

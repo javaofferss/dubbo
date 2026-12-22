@@ -47,6 +47,8 @@ import org.apache.thrift.protocol.TProtocolFactory;
 import org.apache.thrift.server.THsHaServer;
 import org.apache.thrift.transport.*;
 
+import static org.apache.dubbo.common.constants.Thrift5Constants.*;
+
 /**
  * 支持thrift序列化0.5版本
  */
@@ -55,17 +57,6 @@ public class Thrift5Protocol extends AbstractThriftProxyProtocol {
     //记录提供了多少个服务和使用了多少个服务.
     public static final Set<Class> Export = new ConcurrentHashSet<>();
     public static final Set<Class> Refer = new ConcurrentHashSet<>();
-
-    public static final int DEFAULT_PORT = 40880;
-    public static final String NAME = "thrift5";
-    public static final String THRIFT_ASYNC_IFACE_OPEN = "AsyncIface";
-    public static final String THRIFT_IFACE = "$Iface";
-    // 注意早期的0.5版本AsyncIface只支持客户端使用。服务端不支持实现.
-    public static final String THRIFT_ASYNC_IFACE = "$AsyncIface";
-    public static final String THRIFT_PROCESSOR = "$Processor";
-    public static final String THRIFT_CLIENT = "$Client";
-    // AsyncClient
-    public static final String THRIFT_ASYNC_CLIENT = "$AsyncClient";
 
     Map<String, ThriftServer> servers = new ConcurrentHashMap<>();
 

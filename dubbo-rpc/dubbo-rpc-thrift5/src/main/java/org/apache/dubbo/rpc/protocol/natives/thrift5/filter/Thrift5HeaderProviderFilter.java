@@ -25,14 +25,14 @@ import org.apache.dubbo.rpc.Result;
 import org.apache.dubbo.rpc.RpcContext;
 import org.apache.dubbo.rpc.RpcContextAttachment;
 import org.apache.dubbo.rpc.RpcException;
-import org.apache.dubbo.rpc.protocol.natives.thrift5.Thrift5Protocol;
+import org.apache.dubbo.common.constants.Thrift5Constants;
 import org.apache.dubbo.rpc.protocol.natives.thrift5.support.Thrift5AttachmentHolder;
 import org.apache.dubbo.rpc.protocol.natives.thrift5.support.Thrift5ResponseAttachmentHolder;
 
 import java.util.Map;
 
 /**
- * 提供者侧 attachment 桥接 filter（见 protocol-header-design.md §3.4）。
+ * 提供者侧 attachment 桥接 filter。
  *
  * <p>{@code @Activate(group=PROVIDER, order=Integer.MIN_VALUE+10)} —— 夹在
  * {@code ContextFilter}({@code MIN_VALUE}) 与 {@code ObservationReceiverFilter}({@code MIN_VALUE+50}) 之间：
@@ -44,16 +44,16 @@ import java.util.Map;
  * </ol>
  *
  * <p>此顺序使全链路灰度 tag 能重新进入 server RpcContext、绕过 ContextFilter 的 TAG_KEY strip，
- * 由原生 {@code ConsumerContextFilter} 在下一跳路由前穿透（详见 §5.3）。
+ * 由原生 {@code ConsumerContextFilter} 在下一跳路由前穿透。
  *
- * <p>非 thrift5 协议直接放行（{@link Thrift5Protocol#NAME} 校验）。
+ * <p>非 thrift5 协议直接放行（{@link Thrift5Constants#NAME} 校验）。
  */
 @Activate(group = CommonConstants.PROVIDER, order = Integer.MIN_VALUE + 10)
 public class Thrift5HeaderProviderFilter implements Filter, Filter.Listener {
 
     @Override
     public Result invoke(Invoker<?> invoker, Invocation inv) throws RpcException {
-        if (!Thrift5Protocol.NAME.equals(invoker.getUrl().getProtocol())) {
+        if (!Thrift5Constants.NAME.equals(invoker.getUrl().getProtocol())) {
             return invoker.invoke(inv);
         }
 
@@ -85,7 +85,7 @@ public class Thrift5HeaderProviderFilter implements Filter, Filter.Listener {
      */
     @Override
     public void onResponse(Result appResponse, Invoker<?> invoker, Invocation invocation) {
-        if (!Thrift5Protocol.NAME.equals(invoker.getUrl().getProtocol())) {
+        if (!Thrift5Constants.NAME.equals(invoker.getUrl().getProtocol())) {
             return;
         }
         Map<String, Object> resp = RpcContext.getServerResponseContext().getObjectAttachments();
@@ -96,7 +96,7 @@ public class Thrift5HeaderProviderFilter implements Filter, Filter.Listener {
 
     @Override
     public void onError(Throwable t, Invoker<?> invoker, Invocation invocation) {
-        if (!Thrift5Protocol.NAME.equals(invoker.getUrl().getProtocol())) {
+        if (!Thrift5Constants.NAME.equals(invoker.getUrl().getProtocol())) {
             return;
         }
         // 异常响应不带附件，output factory 走 writeEmpty

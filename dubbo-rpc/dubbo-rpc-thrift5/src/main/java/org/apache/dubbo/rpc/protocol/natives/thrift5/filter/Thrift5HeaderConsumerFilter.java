@@ -24,7 +24,7 @@ import org.apache.dubbo.rpc.Invoker;
 import org.apache.dubbo.rpc.Result;
 import org.apache.dubbo.rpc.RpcContext;
 import org.apache.dubbo.rpc.RpcException;
-import org.apache.dubbo.rpc.protocol.natives.thrift5.Thrift5Protocol;
+import org.apache.dubbo.common.constants.Thrift5Constants;
 import org.apache.dubbo.rpc.protocol.natives.thrift5.support.Thrift5AttachmentHolder;
 
 import java.util.LinkedHashMap;
@@ -38,14 +38,14 @@ import java.util.Map;
  * 捕获 {@code invocation.attachments ∪ RpcContext.getClientAttachment()} 灌入 {@link Thrift5AttachmentHolder}，
  * 供 {@code DubboHeaderClientTransport.flush()} 读出写进请求头。
  *
- * <p>非 thrift5 协议直接放行（{@link Thrift5Protocol#NAME} 校验），避免污染其它协议消费者。
+ * <p>非 thrift5 协议直接放行（{@link Thrift5Constants#NAME} 校验），避免污染其它协议消费者。
  */
 @Activate(group = CommonConstants.CONSUMER, order = Integer.MAX_VALUE - 1000)
 public class Thrift5HeaderConsumerFilter implements Filter {
 
     @Override
     public Result invoke(Invoker<?> invoker, Invocation inv) throws RpcException {
-        if (!Thrift5Protocol.NAME.equals(invoker.getUrl().getProtocol())) {
+        if (!Thrift5Constants.NAME.equals(invoker.getUrl().getProtocol())) {
             return invoker.invoke(inv);
         }
 
@@ -61,8 +61,6 @@ public class Thrift5HeaderConsumerFilter implements Filter {
 
         Thrift5AttachmentHolder.set(hdr);
         try {
-            // → AbstractInvoker.doInvoke → ThriftPoolDirectProxy → thriftClient.send_X →
-            // DubboHeaderClientTransport.flush()
             return invoker.invoke(inv);
         } finally {
             Thrift5AttachmentHolder.clear();

@@ -26,19 +26,23 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 
 import org.codehaus.janino.SimpleCompiler;
 
-import static org.apache.dubbo.rpc.protocol.natives.thrift5.Thrift5Protocol.THRIFT_ASYNC_IFACE;
-import static org.apache.dubbo.rpc.protocol.natives.thrift5.Thrift5Protocol.THRIFT_IFACE;
+import static org.apache.dubbo.common.constants.Thrift5Constants.THRIFT_ASYNC_IFACE;
+import static org.apache.dubbo.common.constants.Thrift5Constants.THRIFT_IFACE;
+
 
 /**
  * 直接代理.
  */
 public class ThriftPoolDirectProxy {
-    static JavassistCompiler compiler = new JavassistCompiler();
+    //做一个缓存.
+    static final Map<ClassLoader, Map<String, Class>> CACHE = new ConcurrentHashMap<>();
 
     static String PACKAGE = "package %s; \n";
     static String DEFAULT_IMPORT =
@@ -91,7 +95,7 @@ public class ThriftPoolDirectProxy {
 
     static String METHOD_I3 =
             "  } catch (Exception e) {\n"
-            + "     thriftInterceptor.error(key, \"%s\", e); errObj = e; \n"
+            + "     thriftInterceptor.error(key, \"%s\", e, %s); errObj = e; \n"
             + "     throw new RuntimeException(e);\n"
             + " } finally {\n"
             + "     thriftInterceptor.over(key, \"%s\");\n"
@@ -121,7 +125,7 @@ public class ThriftPoolDirectProxy {
         code.append(String.format(CLASS, simpleClassName, syncIfaceClassNameCode));
 //        code.append(String.format(IMPORT, asyncIfaceClassNameCode));
 //        code.append(String.format(CLASS, simpleClassName, syncIfaceClassNameCode + "," + asyncIfaceClassNameCode));
-        //        code.append(String.format(LOG,simpleClassName));
+        // code.append(String.format(LOG,simpleClassName));
 
         code.append(PRO1);
         code.append(PRO2);
@@ -137,13 +141,21 @@ public class ThriftPoolDirectProxy {
         code.append(CLASS_END);
         SimpleCompiler compiler = new SimpleCompiler();
         compiler.setParentClassLoader(type.getClassLoader());
-        System.out.println(code.toString());
-        // 编译源代码
-        compiler.cook(new StringReader(code.toString()));
-        // 加载编译后的类
-        Class<?> proxyClass =
-                compiler.getClassLoader().loadClass(packageName + ".ThriftPoolDirectProxy$" + simpleClassName);
-        return proxyClass;
+
+        Map<String, Class> stringClassMap = CACHE.computeIfAbsent(type.getClassLoader(), key -> new ConcurrentHashMap<>());
+        return stringClassMap.computeIfAbsent(code.toString(), codeKey-> {
+            System.out.println(codeKey);
+            try {
+                // 编译源代码
+                compiler.cook(new StringReader(codeKey));
+                // 加载编译后的类
+                Class<?> proxyClass =
+                        compiler.getClassLoader().loadClass(packageName + ".ThriftPoolDirectProxy$" + simpleClassName);
+                return proxyClass;
+            }catch (Exception throwable){
+                throw new RuntimeException(throwable);
+            }
+        });
     }
 
     private static void processMethods(List<Method> declaredMethods, StringBuilder code, String faceClassNameCode) {
@@ -159,6 +171,7 @@ public class ThriftPoolDirectProxy {
                 StringBuilder pcObjs = new StringBuilder();
                 String arg = "arg";
                 int position = 0;
+                //thrift5 不支持 java 数组。所以这里就不做数组转变了.
                 for (Class pc : parameterTypes) {
                     if (position != 0) {
                         pcs.append(",");
@@ -193,7 +206,7 @@ public class ThriftPoolDirectProxy {
                             (pcObjs.length() == 0 ? "null" : pcObjs),
                             unboxExpr(returnType.getName())));
                 }
-                code.append(String.format(METHOD_I3, methodName, methodName));
+                code.append(String.format(METHOD_I3, methodName, (pcObjs.length() == 0 ? "null" : pcObjs), methodName));
                 code.append(METHOD_END);
             }
         }

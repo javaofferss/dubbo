@@ -675,4 +675,65 @@ public class ClassUtils {
     public static boolean hasProtobuf() {
         return isPresent(CommonConstants.PROTOBUF_MESSAGE_CLASS_NAME);
     }
+
+    public static List<Method> getMethods(Class clazz) {
+        Set<Class> extendsInterfaces = getExtendsInterfaces(clazz);
+        extendsInterfaces.add(clazz);
+        ArrayList<Method> list = new ArrayList<>();
+
+        for(Class c : extendsInterfaces){
+            Method[] declaredMethods = c.getDeclaredMethods();
+            for (Method method : declaredMethods) {
+                list.add(method);
+            }
+        }
+
+        return list;
+    }
+
+    public static Set<Class> getExtendsInterfaces(Class clazz) {
+        Set<Class> list = new HashSet<>();
+        if(!clazz.isInterface()) {
+            return list;
+        }
+        Class[] interfaces = clazz.getInterfaces();
+        for (Class suClass : interfaces) {
+            list.add(suClass);
+            list.addAll(getExtendsInterfaces(suClass));
+        }
+
+        return list;
+    }
+
+    public static String unboxExpr(String typeName) {
+        switch (typeName) {
+            case "int":     return "((Integer) res).intValue()";
+            case "long":    return "((Long) res).longValue()";
+            case "short":   return "((Short) res).shortValue()";
+            case "byte":    return "((Byte) res).byteValue()";
+            case "char":    return "((Character) res).charValue()";
+            case "boolean": return "((Boolean) res).booleanValue()";
+            case "float":   return "((Float) res).floatValue()";
+            case "double":  return "((Double) res).doubleValue()";
+            default:
+                // 引用类型（String、List 等）直接强转
+                return "(" + typeName + ") res";
+        }
+    }
+
+    public static String getThrowsClause(Method method) {
+        Class<?>[] exTypes = method.getExceptionTypes();
+        if (exTypes.length == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("java.lang.Exception");
+        for (int i = 0; i < exTypes.length; i++) {
+            if(exTypes[i] == Exception.class){
+                continue;
+            }
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(exTypes[i].getName());   // 用全限定名，Janino 最稳
+        }
+        return sb.toString();
+    }
 }

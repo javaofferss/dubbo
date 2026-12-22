@@ -52,9 +52,9 @@ public abstract class AbstractThriftProxyProtocol extends AbstractProxyProtocol 
 
                     //参考DubboInvoker. 这里直接做timeout检查，不依赖 waitForResultIfSync.
                     ExecutorService executor = getCallbackExecutor(getUrl(), invocation, timeout);
-                    //这里因为dubbo的限制，不能直接使用线程池调用.
+                    //这里因为dubbo的限制，不能直接使用线程池调用. 如果new有开销，后续可以优化为覆盖写.
                     Thrift5ExecutorHolder.set(new ThriftExecutor(executor, timeout));
-                    Result result =  target.invoke(invocation);;
+                    Result result =  target.invoke(invocation);
                     // FIXME result is an AsyncRpcResult instance.
                     Throwable e = result.getException();
                     if (e != null) {
