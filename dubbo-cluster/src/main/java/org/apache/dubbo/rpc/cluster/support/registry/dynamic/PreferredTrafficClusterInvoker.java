@@ -21,6 +21,7 @@ import org.apache.dubbo.common.extension.ExtensionLoader;
 import org.apache.dubbo.common.logger.Logger;
 import org.apache.dubbo.common.logger.LoggerFactory;
 import org.apache.dubbo.common.utils.StringUtils;
+import org.apache.dubbo.rpc.Constants;
 import org.apache.dubbo.rpc.Invocation;
 import org.apache.dubbo.rpc.Invoker;
 import org.apache.dubbo.rpc.Result;
@@ -34,7 +35,6 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.apache.dubbo.common.constants.CommonConstants.PREFERRED_KEY;
-import static org.apache.dubbo.common.constants.RegistryConstants.REGISTRY_CLUSTER_KEY;
 import static org.apache.dubbo.rpc.cluster.support.registry.dynamic.RoomWeightConfig.DEFAULT_SC;
 
 /**
@@ -114,7 +114,7 @@ public class PreferredTrafficClusterInvoker<T> extends AbstractClusterInvoker<T>
                 continue;
             }
             // 集群id. 即 dubbo.refistries.xxId , xxId 你自己随便写。只要保持唯一即可, 比如c3 或 ak 等
-            String clusterId = registryUrl.getParameter(REGISTRY_CLUSTER_KEY);
+            String clusterId = registryUrl.getParameter(Constants.ID_KEY);
             // 获取权重
             int w = StringUtils.isNotEmpty(clusterId) ? weights.resolveWeight(methodName, clusterId) : DEFAULT_SC;
             // 注意：这里的机制是 最近 只要满足得分就可以。比如A机房设置的50， B机房设置的30，他俩加起来并不会用占用80的流量.

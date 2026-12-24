@@ -153,7 +153,11 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
             String weightStr = entry.substring(colon + 1).trim();
             int weight;
             try {
-                weight = Integer.parseInt(weightStr);
+                if (weightStr.contains("#")) {
+                    weight = Integer.parseInt(weightStr.substring(0, weightStr.indexOf("#")).trim());
+                } else {
+                    weight = Integer.parseInt(weightStr);
+                }
             } catch (NumberFormatException e) {
                 logger.warn("Skip non-numeric room weight for " + left + ": " + weightStr);
                 continue;
@@ -162,6 +166,12 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
                 logger.warn("Skip negative room weight for " + left + ": " + weight);
                 continue;
             }
+            if (weight > 100) {
+                logger.warn("The data center weight is greater than 100, The " + left + " current weight is " + weight
+                        + ". it will be set to 100 by default. ");
+                weight = 100;
+            }
+
             int dot = left.indexOf('.');
             if (dot > 0) {
                 String method = left.substring(0, dot).trim();
