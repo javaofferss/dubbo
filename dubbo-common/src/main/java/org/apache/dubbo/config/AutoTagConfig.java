@@ -31,6 +31,7 @@ import java.io.Serializable;
  * @see AutoTag
  * @since 3.3.7
  */
+@Deprecated
 public class AutoTagConfig implements Serializable {
 
     private static final long serialVersionUID = 1L;

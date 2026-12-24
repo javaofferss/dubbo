@@ -181,10 +181,8 @@ public class RpcContext {
     }
 
     public static void removeServerContext() {
-        RpcContextAttachment rpcContextAttachment = RpcContext.getServerContext();
-        for (String key : rpcContextAttachment.attachments.keySet()) {
-            rpcContextAttachment.remove(key);
-        }
+        //fix https://github.com/apache/dubbo/pull/16818
+        RpcContext.getServerContext().clearAttachments();
     }
 
     public boolean canRemove() {

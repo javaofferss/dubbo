@@ -353,8 +353,15 @@ public interface CommonConstants {
      * Backup tag of a provider, comma-separated multiple values allowed.
      * Used by {@code TagStateRouter} as a fallback when no provider's
      * {@link #TAG_KEY} matches the requested tag.
+     * 只用于小米定制.
      */
     String BACKUP_TAG_KEY = "dubbo.backup.tag";
+
+    /**
+     * 只用于小米定制。主要对齐老rpc能力.
+     * 功能看{@code LevelStateRouter}
+     */
+    String LEVEL_KEY = "dubbo.level";
 
     /**
      * Turn on the backup tab, sort according to the dictionary, and look upwards for the nearest one.
