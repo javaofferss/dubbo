@@ -81,6 +81,8 @@ public class DynamicConfigurationRoomWeightProvider implements RoomWeightProvide
         } catch (Exception e) {
             logger.warn("Failed to init room weights for key " + configKey + " from dynamic configuration: "
                     + e.getMessage());
+            //监听失败，清楚加载的默认值.
+            cache.remove(serviceKey);
         }
     }
 
