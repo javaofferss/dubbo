@@ -11,6 +11,8 @@ import org.apache.dubbo.rpc.cluster.router.RouterSnapshotNode;
 import org.apache.dubbo.rpc.cluster.router.state.AbstractStateRouter;
 import org.apache.dubbo.rpc.cluster.router.state.BitList;
 
+import java.util.ArrayList;
+
 import static org.apache.dubbo.common.constants.CommonConstants.LEVEL_KEY;
 import static org.apache.dubbo.common.constants.CommonConstants.TAG_KEY;
 
@@ -42,22 +44,37 @@ public class LevelStateRouter<T> extends AbstractStateRouter<T> {
             }
             return invokers;
         }
-        String requestLevelStr = StringUtils.isEmpty(invocation.getAttachment(LEVEL_KEY))
-                ? url.getParameter(LEVEL_KEY)
-                : invocation.getAttachment(LEVEL_KEY);
+        Object requestLevelObj = invocation.getObjectAttachment(LEVEL_KEY) == null ?
+                url.getParameter(LEVEL_KEY) : invocation.getObjectAttachment(LEVEL_KEY);
         int requestLevel = DEFAULT_LEVEL;
-        if(StringUtils.isNotBlank(requestLevelStr) && StringUtils.isNumber(requestLevelStr)){
-            requestLevel = StringUtils.parseInteger(requestLevelStr);
+        if(requestLevelObj instanceof Number) {
+            requestLevel = ((Number) requestLevelObj).intValue();
+        }
+        if (requestLevelObj instanceof String
+                && StringUtils.isNotBlank((String)requestLevelObj)
+                && StringUtils.isNumber((String)requestLevelObj)) {
+            requestLevel = StringUtils.parseInteger((String)requestLevelObj);
         }
 
-        //将invoker按照provider 端的 level进行分组.
-        for(Invoker<T> invoker : invokers){
+        //查找最近大于requestLevel的invoker.
+        //将invoker按照provider 端的 level进行分组. 这里不用TreeMap分组了。直接最近线性查找性能更好.
+        ArrayList<Invoker<T>> minLevels = new ArrayList<>();
+        int minLevel = Integer.MAX_VALUE;
+        for (Invoker<T> invoker : invokers) {
+            //获取提供者的leve. 如果没有配置则默认为10. 最大值目前没有做限制.
             int invokerLevel = invoker.getUrl().getParameter(LEVEL_KEY, DEFAULT_LEVEL);
+            //如果requestLevel <= invokerLevel < minLevel 则重置 minLevel = invokerLevel
+            if (requestLevel <= invokerLevel && invokerLevel < minLevel) {
+                minLevel = invokerLevel;
+                minLevels.clear();
+            }
 
+            if (invokerLevel == minLevel) {
+                minLevels.add(invoker);
+            }
         }
 
-        return null;
+        return new BitList<>(minLevels);
     }
-
 
 }

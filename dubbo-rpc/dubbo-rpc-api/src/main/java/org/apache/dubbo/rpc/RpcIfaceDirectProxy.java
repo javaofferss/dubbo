@@ -243,6 +243,7 @@ public class RpcIfaceDirectProxy {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             if("buildRpcIface_XGCMJ".equals(method.getName())){
+                //这里就不做类型校验了。如果有错直接throw 即可.
                 return buildRpcIface_XGCMJ((Map)args[0], args[1]);
             }
 

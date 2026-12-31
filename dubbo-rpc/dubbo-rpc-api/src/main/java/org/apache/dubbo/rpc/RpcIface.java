@@ -1,6 +1,7 @@
 package org.apache.dubbo.rpc;
 
 import org.apache.dubbo.common.constants.CommonConstants;
+import org.apache.dubbo.common.constants.Thrift5Constants;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,6 +14,8 @@ import java.util.Map;
  * 在调用setDubboTag时等价于调用 RpcContext.getClientAttachment().setAttachment("dubbo.tag", xx);
  *
  * 并且此类可以作为单例对象。提前设置好上下文信息。在每次调用rpc方法时会将提前设置好的上下文信息进行填充.
+ *
+ * 注意：上下文数据会在整个rpc调用链路中生效. 除非在下一链路被重置了.
  *
  */
 public class RpcIface<T> {
@@ -47,6 +50,40 @@ public class RpcIface<T> {
     }
 
     /**
+     * level默认是10. 对大小不做限制.
+     * 默认带有最近查找的能力。min(level <= res)
+     * @param level level
+     * @return this
+     */
+    public RpcIface<T> setDubboLevel(int level){
+        RpcIfaceProxy rpcIfaceProxy = new RpcIfaceProxy(reference, this.rpcIfaceBuilder);
+        rpcIfaceProxy.setDubboLevel(level);
+        return rpcIfaceProxy;
+    }
+
+    /**
+     * dubbo.force.tag 是否强制路由tag.
+     * @param force force
+     * @return this
+     */
+    public RpcIface<T> setForceTag(boolean force){
+        RpcIfaceProxy rpcIfaceProxy = new RpcIfaceProxy(reference, this.rpcIfaceBuilder);
+        rpcIfaceProxy.setForceTag(force);
+        return rpcIfaceProxy;
+    }
+
+    /**
+     * xiaomi-trace-id 设置小米trace-id标记，可以在整个调用链路中透传.
+     * @param traceId traceId
+     * @return this
+     */
+    public RpcIface<T> setTraceId(String traceId){
+        RpcIfaceProxy rpcIfaceProxy = new RpcIfaceProxy(reference, this.rpcIfaceBuilder);
+        rpcIfaceProxy.setTraceId(traceId);
+        return rpcIfaceProxy;
+    }
+
+    /**
      * 这个是无上下文的dubbo原始client.
      * @return
      */
@@ -76,6 +113,21 @@ public class RpcIface<T> {
         @Override
         public RpcIface<T> setDubboTag(String tag) {
             context.put(CommonConstants.TAG_KEY, tag);
+            return this;
+        }
+
+        public RpcIface<T> setDubboLevel(int level){
+            context.put(CommonConstants.LEVEL_KEY, level);
+            return this;
+        }
+
+        public RpcIface<T> setForceTag(boolean force){
+            context.put(Constants.FORCE_USE_TAG, String.valueOf(force));
+            return this;
+        }
+
+        public RpcIface<T> setTraceId(String traceId){
+            context.put(Thrift5Constants.TRACE_ID, traceId);
             return this;
         }
 
