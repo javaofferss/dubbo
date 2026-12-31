@@ -21,6 +21,7 @@ import org.apache.dubbo.common.utils.CollectionUtils;
 import org.apache.dubbo.common.utils.StringUtils;
 import org.apache.dubbo.config.support.Parameter;
 import org.apache.dubbo.rpc.model.ApplicationModel;
+import org.apache.dubbo.xiaomi.XiaomiRegistryAddressUtils;
 
 import java.util.Map;
 
@@ -258,7 +259,7 @@ public class RegistryConfig extends AbstractConfig {
     }
 
     public void setAddress(String address) {
-        this.address = address;
+        this.address = XiaomiRegistryAddressUtils.getAddressOrDefault(address, address);
         if (address != null) {
             try {
                 URL url = URL.valueOf(address);

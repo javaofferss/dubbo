@@ -117,11 +117,13 @@ public class RpcIface<T> {
         }
 
         public RpcIface<T> setDubboLevel(int level){
-            context.put(CommonConstants.LEVEL_KEY, level);
+            //按照dubbo的传递标准. 传递字符类型
+            context.put(CommonConstants.LEVEL_KEY, String.valueOf(level));
             return this;
         }
 
         public RpcIface<T> setForceTag(boolean force){
+            //按照dubbo的传递标准. 传递字符类型
             context.put(Constants.FORCE_USE_TAG, String.valueOf(force));
             return this;
         }

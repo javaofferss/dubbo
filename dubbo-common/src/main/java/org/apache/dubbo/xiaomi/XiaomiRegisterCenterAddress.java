@@ -45,6 +45,8 @@ public interface XiaomiRegisterCenterAddress {
      * 定义小米的zookeeper地址.
      * 这里的数据来自 xiaomi-common-zookeeper jar包中的 zookeeper_servers.properties. 这个文件已经不维护了
      * 最全的在这里： https://zkview.d.xiaomi.net/ . 不在的枚举的可以自己补充.
+     * 注意：dubbo中没有保留原xiaomi-common-zookeeper包中的自动配接后缀.zk.hadoop.srv:11000这个逻辑。
+     * 因为dubbo 不止面向的是zk。 还有nacos、ectl等.
      */
      enum XiaomiZookeeperAddress implements XiaomiRegisterCenterAddress {
         ONEBOX("zookeeper://tjwqonebox.zk.hadoop.srv:2182"),

@@ -44,16 +44,12 @@ public class LevelStateRouter<T> extends AbstractStateRouter<T> {
             }
             return invokers;
         }
-        Object requestLevelObj = invocation.getObjectAttachment(LEVEL_KEY) == null ?
-                url.getParameter(LEVEL_KEY) : invocation.getObjectAttachment(LEVEL_KEY);
+        String requestLevelStr = invocation.getAttachment(LEVEL_KEY) == null ?
+                url.getParameter(LEVEL_KEY) : invocation.getAttachment(LEVEL_KEY);
         int requestLevel = DEFAULT_LEVEL;
-        if(requestLevelObj instanceof Number) {
-            requestLevel = ((Number) requestLevelObj).intValue();
-        }
-        if (requestLevelObj instanceof String
-                && StringUtils.isNotBlank((String)requestLevelObj)
-                && StringUtils.isNumber((String)requestLevelObj)) {
-            requestLevel = StringUtils.parseInteger((String)requestLevelObj);
+
+        if (StringUtils.isNotBlank(requestLevelStr) && StringUtils.isNumber(requestLevelStr)) {
+            requestLevel = StringUtils.parseInteger(requestLevelStr);
         }
 
         //查找最近大于requestLevel的invoker.
